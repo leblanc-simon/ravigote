@@ -31,6 +31,7 @@ type Engine struct {
 	Paths    config.Paths
 	Level    string
 	Parallel int
+	Pace     Pace
 	Redactor *secrets.Redactor
 	// Progress is called at each step, possibly from several goroutines.
 	Progress func(project, step string)
@@ -44,10 +45,17 @@ type Result struct {
 	Detail  string
 	URL     string
 	Diff    string
+	// Incomplete reports that the merge asked for did not take place.
+	Incomplete bool
+
+	candidate *candidate // set when a merge must follow
 }
 
 // OK reports whether the project succeeded.
 func (r Result) OK() bool {
+	if r.Incomplete {
+		return false
+	}
 	switch r.Status {
 	case state.UpToDate, state.BranchPushed, state.MROpened, state.Merged:
 		return true

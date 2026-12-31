@@ -59,7 +59,7 @@ func (a *App) engine(cmd *cobra.Command, names []string, opts runOptions) (*pipe
 		level = pipeline.Major
 	}
 	return &pipeline.Engine{
-		Config: cfg, Paths: a.Paths, Level: level, Parallel: parallel,
+		Config: cfg, Paths: a.Paths, Level: level, Parallel: parallel, Pace: a.pace(),
 		Redactor: secrets.NewRedactor(cfg.TokenEnvs()),
 		Progress: func(project, step string) { a.warn(i18n.T("run.progress", project, step)) },
 	}, projects, nil

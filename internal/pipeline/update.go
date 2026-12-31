@@ -15,14 +15,17 @@ import (
 )
 
 // Update delivers the updates, up to the step configured for each project or
-// up to until if it is set.
+// up to until if it is set. The merges only start once every project has been
+// delivered; done is then called a second time for the projects concerned.
 func (e *Engine) Update(ctx context.Context, projects []config.Project, until string, done func(Result)) []Result {
-	return e.each(ctx, projects, done, func(ctx context.Context, p config.Project, log *runlog.Log, result *Result) error {
+	results := e.each(ctx, projects, done, func(ctx context.Context, p config.Project, log *runlog.Log, result *Result) error {
 		if until != "" {
 			p.Until = until
 		}
 		return e.update(ctx, p, log, result)
 	})
+	e.merge(ctx, results, done)
+	return results
 }
 
 func (e *Engine) update(ctx context.Context, p config.Project, log *runlog.Log, result *Result) error {
@@ -92,6 +95,13 @@ func (e *Engine) update(ctx context.Context, p config.Project, log *runlog.Log, 
 		return i18n.E("pipeline.mr_failed", note, err)
 	}
 	result.Status, result.URL = state.MROpened, mr.URL
+	if p.Until == config.UntilMerge {
+		if e.Level == Major {
+			result.Detail = join(result.Detail, i18n.T("pipeline.major_not_merged"))
+		} else {
+			result.candidate = &candidate{client: client, mr: mr, sha: sha}
+		}
+	}
 	return nil
 }
 

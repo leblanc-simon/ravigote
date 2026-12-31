@@ -2,7 +2,7 @@ root:
   short: Met à jour les dépendances de vos projets
   long: |-
     Ravigote met à jour les dépendances d'une liste de projets, lance leurs tests,
-    pousse une branche et ouvre une merge request.
+    pousse une branche, ouvre une merge request et la merge si la CI est verte.
 
 help:
   flag: affiche l'aide
@@ -232,6 +232,15 @@ pipeline:
   already_pushed: commit %s déjà en place
   stale_branch: "la branche distante « %s » contient encore une ancienne mise à jour"
   mr_failed: "%s, mais la MR n'a pas pu être ouverte : %w"
+  waiting_ci: attente de la CI…
+  wait_interrupted: attente de la CI interrompue, la MR reste ouverte
+  merged: commit %s mergé
+  merge_refused: "merge refusé, la MR reste ouverte : %w"
+  major_not_merged: pas de merge automatique avec --major
+  ci_unreadable: "état de la CI illisible, la MR reste ouverte : %w"
+  ci_failed: "CI en échec, la MR reste ouverte : %s"
+  ci_absent: aucune CI pour ce commit après %s, la MR reste ouverte
+  ci_too_long: CI toujours en cours après %s, la MR reste ouverte
   no_test: aucune commande de test configurée
 
 run:
@@ -255,6 +264,10 @@ forge:
   no_reason: aucun motif donné
   unreachable: "forge injoignable : %w"
   invalid_answer: réponse de la forge illisible
+  not_open: "la MR n'est plus ouverte (état : %s)"
+  not_merged: "la forge n'a pas confirmé le merge : %s"
+  pipeline: pipeline « %s »
+  commit_status: statut du commit « %s »
 
 commit:
   subject: "chore(deps): mise à jour des dépendances"
@@ -273,9 +286,10 @@ mr:
 
 update:
   use: update [nom...]
-  short: Met à jour les projets, jusqu'à la branche ou la MR
+  short: Met à jour les projets, jusqu'à la branche, la MR ou le merge
   long: |-
     Lance le script et les tests de chaque projet, pousse la branche de travail et
-    ouvre la MR. Sans nom ni option, propose une liste à cocher.
+    ouvre la MR. En mode « merge », attend ensuite que la CI soit verte pour merger ;
+    avec --major, s'arrête toujours à la MR.
+    Sans nom ni option, propose une liste à cocher.
   flag_until: "dernière `étape` : branch, mr ou merge (par défaut : celle du projet)"
-  merge_unavailable: "[%s] Le merge automatique n'est pas encore disponible : arrêt à la MR."

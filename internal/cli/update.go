@@ -36,11 +36,6 @@ func (a *App) update(cmd *cobra.Command, names []string, opts runOptions, until 
 	if err != nil || len(projects) == 0 {
 		return err
 	}
-	for _, p := range projects {
-		if until == config.UntilMerge || (until == "" && p.Until == config.UntilMerge) {
-			a.warn(i18n.T("update.merge_unavailable", p.Name))
-		}
-	}
 	results := engine.Update(cmd.Context(), projects, until, func(r pipeline.Result) {
 		a.warn(i18n.T("run.progress", r.Project, r.Status.Label()))
 		err := state.Update(a.Paths, func(entries map[string]state.Entry) {

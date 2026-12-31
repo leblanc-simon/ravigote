@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"leblanc.io/ravigote/internal/config"
+	"leblanc.io/ravigote/internal/pipeline"
 	"leblanc.io/ravigote/internal/ui"
 )
 
@@ -46,13 +48,16 @@ type env struct {
 	remotes  string
 	paths    config.Paths
 	ui       *fakeUI
+	pace     pipeline.Pace
+	ctx      context.Context
 	out, err bytes.Buffer
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	home := t.TempDir()
-	e := &env{t: t, home: home, remotes: filepath.Join(home, "remotes"), ui: &fakeUI{}}
+	e := &env{t: t, home: home, remotes: filepath.Join(home, "remotes"), ui: &fakeUI{},
+		ctx: context.Background(), pace: pipeline.Pace{Interval: 5 * time.Millisecond, Absent: 100 * time.Millisecond}}
 	t.Setenv("HOME", home)
 	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
 		"GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN"} {
@@ -119,8 +124,8 @@ func (e *env) run(args ...string) int {
 	e.t.Helper()
 	e.out.Reset()
 	e.err.Reset()
-	app := &App{Paths: e.paths, UI: e.ui, Out: &e.out, Err: &e.err}
-	return app.Run(context.Background(), args)
+	app := &App{Paths: e.paths, UI: e.ui, Out: &e.out, Err: &e.err, Pace: &e.pace}
+	return app.Run(e.ctx, args)
 }
 
 func (e *env) mustRun(args ...string) {

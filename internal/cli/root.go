@@ -16,6 +16,7 @@ import (
 
 	"leblanc.io/ravigote/internal/config"
 	"leblanc.io/ravigote/internal/i18n"
+	"leblanc.io/ravigote/internal/pipeline"
 	"leblanc.io/ravigote/internal/ui"
 )
 
@@ -25,6 +26,9 @@ type App struct {
 	UI    ui.Prompter
 	Out   io.Writer
 	Err   io.Writer
+
+	// Pace replaces the rhythm of the CI polling in the tests.
+	Pace *pipeline.Pace
 
 	mu sync.Mutex // keeps the messages of parallel projects apart
 }
@@ -64,6 +68,13 @@ func (a *App) Run(ctx context.Context, args []string) int {
 
 func (a *App) say(text string)  { a.print(a.Out, text) }
 func (a *App) warn(text string) { a.print(a.Err, text) }
+
+func (a *App) pace() pipeline.Pace {
+	if a.Pace != nil {
+		return *a.Pace
+	}
+	return pipeline.DefaultPace
+}
 
 func (a *App) print(w io.Writer, text string) {
 	a.mu.Lock()

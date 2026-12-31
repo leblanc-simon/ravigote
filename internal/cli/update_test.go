@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,83 @@ type fakeForge struct {
 	created []map[string]string
 	paths   []string
 	broken  bool
+
+	bare     string                   // repository whose branch is the head of the MR
+	ci       func(reading int) string // none, pending, success, failed or error
+	readings int
+	refuse   bool // the merge is refused
+	squash   bool // the only merge method allowed
+	merges   []map[string]string
+}
+
+// checks answers the requests about the CI and the merge. It reports whether
+// the request was one of them.
+func (f *fakeForge) checks(w http.ResponseWriter, r *http.Request) bool {
+	reply := func(value any) { _ = json.NewEncoder(w).Encode(value) }
+	path := r.URL.EscapedPath()
+	head := func() string {
+		out, _ := exec.Command("git", "-C", f.bare, "rev-parse", "ravigote/deps").Output()
+		return strings.TrimSpace(string(out))
+	}
+	read := func() string {
+		f.readings++
+		ci := f.ci(f.readings)
+		if ci == "error" {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+		return ci
+	}
+	switch {
+	case r.Method == http.MethodPut:
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		body["path"] = path
+		if f.refuse || body["sha"] != head() {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			reply(map[string]string{"message": "approbation requise"})
+			return true
+		}
+		f.merges = append(f.merges, body)
+		reply(map[string]any{"state": "merged", "merged": true})
+	case r.Method != http.MethodGet:
+		return false
+	case strings.HasSuffix(path, "/merge_requests/1"):
+		answer := map[string]any{"state": "opened", "sha": head()}
+		switch ci := read(); ci {
+		case "error":
+			return true
+		case "stale": // the pipeline of the previous commit
+			answer["head_pipeline"] = map[string]string{"sha": "0123", "status": "success"}
+		case "none":
+			answer["head_pipeline"] = nil
+		default:
+			answer["head_pipeline"] = map[string]string{"sha": head(), "status": ci}
+		}
+		reply(answer)
+	case strings.HasSuffix(path, "/commits/"+head()+"/check-runs"):
+		runs := []any{}
+		switch ci := read(); ci {
+		case "error":
+			return true
+		case "none", "stale":
+		case "pending":
+			runs = append(runs, map[string]string{"name": "a", "status": "completed", "conclusion": "success"},
+				map[string]string{"name": "b", "status": "in_progress"})
+		case "success":
+			runs = append(runs, map[string]string{"name": "a", "status": "completed", "conclusion": "success"},
+				map[string]string{"name": "b", "status": "completed", "conclusion": "skipped"})
+		case "failed":
+			runs = append(runs, map[string]string{"name": "a", "status": "completed", "conclusion": "failure"})
+		}
+		reply(map[string]any{"total_count": len(runs), "check_runs": runs})
+	case strings.HasSuffix(path, "/commits/"+head()+"/status"):
+		reply(map[string]any{"state": "pending", "total_count": 0})
+	case path == "/repos/g/un":
+		reply(map[string]any{"allow_merge_commit": !f.squash, "allow_squash_merge": true})
+	default:
+		return false
+	}
+	return true
 }
 
 func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +109,9 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.broken {
 		w.WriteHeader(http.StatusForbidden)
 		fmt.Fprint(w, `{"message":"jeton-secret insuffisant"}`)
+		return
+	}
+	if f.checks(w, r) {
 		return
 	}
 	mr := func(i int) map[string]any {
@@ -224,20 +305,5 @@ func TestUpdateForgeErrorHidesToken(t *testing.T) {
 	}
 	if strings.Contains(e.out.String()+e.err.String()+e.logs()+e.read(e.paths.State()), "jeton-secret") {
 		t.Error("token shown")
-	}
-}
-
-func TestUpdateNeverMergesYet(t *testing.T) {
-	e := newEnv(t)
-	fake := e.forge("gitlab")
-	e.project("un", bump, "true", "--until", "merge")
-	e.mustRun("update", "un", "--major")
-	if !strings.Contains(e.err.String(), "pas encore disponible") || !strings.Contains(e.out.String(), "MR ouverte") {
-		t.Errorf("out:\n%s%s", &e.err, &e.out)
-	}
-	for _, path := range fake.paths {
-		if strings.HasPrefix(path, "PUT") {
-			t.Errorf("unexpected call: %s", path)
-		}
 	}
 }

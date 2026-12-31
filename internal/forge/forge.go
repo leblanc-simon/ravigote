@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -36,7 +37,14 @@ type Client interface {
 	// Find returns the open merge request of the branch, nil if there is none.
 	Find(ctx context.Context, branch, target string) (*MR, error)
 	Create(ctx context.Context, p Proposal) (*MR, error)
+	// CI reads the state of the checks of a commit of the merge request.
+	CI(ctx context.Context, mr *MR, sha string) (CI, error)
+	// Merge accepts the merge request if sha is still its last commit.
+	Merge(ctx context.Context, mr *MR, sha string) error
 }
+
+// ErrUnreachable marks the network errors.
+var ErrUnreachable = errors.New("unreachable")
 
 // New returns the client of a project. It fails if the token is missing.
 func New(cfg *config.Config, repository string) (Client, error) {
@@ -121,12 +129,12 @@ func (a *api) call(ctx context.Context, method, path string, body, out any) erro
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return i18n.E("forge.unreachable", err)
+		return unreachable(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
-		return i18n.E("forge.unreachable", err)
+		return unreachable(err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return &StatusError{Code: resp.StatusCode, Message: message(data)}
@@ -136,6 +144,15 @@ func (a *api) call(ctx context.Context, method, path string, body, out any) erro
 	}
 	return nil
 }
+
+func unreachable(err error) error {
+	return &networkError{i18n.E("forge.unreachable", err)}
+}
+
+type networkError struct{ error }
+
+func (e *networkError) Unwrap() error        { return e.error }
+func (e *networkError) Is(target error) bool { return target == ErrUnreachable }
 
 // message extracts the reason given by the forge.
 func message(data []byte) string {
