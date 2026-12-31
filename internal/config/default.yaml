@@ -1,0 +1,12 @@
+branch: ravigote/deps
+parallel: 2
+timeout: 30m # par projet, script et tests compris
+ci_timeout: 45m # attente de la CI avant merge
+
+claude:
+  model: "" # vide : modèle par défaut
+  max_budget_usd: 1
+
+forges: {}
+
+projects: []

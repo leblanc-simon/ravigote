@@ -1,0 +1,147 @@
+root:
+  short: Met à jour les dépendances de vos projets
+  long: |-
+    Ravigote met à jour les dépendances d'une liste de projets, lance leurs tests,
+    pousse une branche et ouvre une merge request.
+
+help:
+  flag: affiche l'aide
+  use: help [commande]
+  short: Affiche l'aide d'une commande
+  usage: "Utilisation :"
+  command_placeholder: <commande>
+  commands: "Commandes :"
+  flags: "Options :"
+
+format:
+  datetime: 02/01/2006 15:04
+  result: "%s (%s)"
+  none: "-"
+
+error:
+  prefix: "Erreur : %v"
+  interrupted: Interrompu.
+  unknown_command: commande inconnue « %s » (voir « ravigote --help »)
+  unknown_flag: option inconnue « %s »
+  flag_value_required: l'option « %s » attend une valeur
+  flag_value_invalid: "valeur invalide pour l'option « --%s » : « %s »"
+  flag: "option invalide : %v"
+  unexpected_argument: argument inattendu « %s »
+
+prompt:
+  "yes": Oui
+  "no": Non
+  aborted: abandon à la demande de l'utilisateur
+  up: monter
+  down: descendre
+  filter: filtrer
+  set_filter: valider le filtre
+  clear_filter: effacer le filtre
+  toggle: cocher
+  select_all: tout cocher
+  select_none: tout décocher
+  submit: valider
+  switch: changer
+
+url:
+  invalid: "URL de dépôt invalide (formes acceptées : git@hôte:groupe/projet.git, ssh://… ou https://…)"
+  scheme: protocole non pris en charge, utiliser SSH ou HTTPS
+  hidden: URL fournie
+
+git:
+  failed: "échec de « git %s » : %s"
+  no_default_branch: branche par défaut introuvable sur le dépôt distant, utiliser --target
+
+config:
+  invalid: "configuration invalide (%s) : %w"
+  invalid_duration: "ligne %d : durée invalide « %s » (exemple : 30m)"
+  unknown_key: "ligne %s : clé inconnue « %s »"
+  invalid_branch: nom de branche invalide « %s »
+  invalid_parallel: « parallel » doit valoir au moins 1
+  invalid_budget: « max_budget_usd » doit être supérieur à 0
+  invalid_forge_type: "forge « %s » : type « %s » inconnu (gitlab ou github)"
+  invalid_token_env: "forge « %s » : « token_env » doit contenir le nom d'une variable d'environnement, jamais le jeton"
+  invalid_name: nom de projet invalide « %s » (lettres, chiffres, point, tiret et souligné)
+  duplicate_name: le nom de projet « %s » est déjà utilisé
+  invalid_project: "projet « %s » : %w"
+  url_secret: l'URL contient un mot de passe ou un jeton, à retirer
+  invalid_target: branche cible invalide « %s »
+  target_is_branch: la branche cible « %s » est aussi la branche de travail de ravigote
+  invalid_image: image Docker invalide « %s »
+  invalid_until: étape finale inconnue « %s » (branch, mr ou merge)
+
+state:
+  invalid: "fichier d'état illisible (%s) : %w"
+
+status:
+  up_to_date: à jour
+  branch_pushed: branche poussée
+  mr_opened: MR ouverte
+  merged: mergé
+  no_script: pas de script
+  script_failed: échec du script
+  tests_failed: échec des tests
+  ci_not_green: CI non verte
+  error: erreur
+
+table:
+  project: PROJET
+  target: CIBLE
+  until: JUSQU'À
+  tags: ÉTIQUETTES
+  script: SCRIPT
+  last_result: DERNIER RÉSULTAT
+
+selection:
+  unknown: projet inconnu « %s »
+  empty: Aucun projet coché.
+
+add:
+  use: add <chemin|url>... | add --scan <dossier>
+  short: Ajoute des projets
+  long: |-
+    Ajoute des projets à partir d'une URL ou du chemin d'un dépôt local, dont le
+    remote « origin » est utilisé. Le dossier local n'est jamais modifié.
+  flag_scan: cherche les dépôts Git de ce `dossier` et propose de les cocher
+  flag_name: "`nom` du projet (par défaut : celui du dépôt)"
+  flag_target: "`branche` cible (par défaut : celle du dépôt distant)"
+  flag_image: "`image` Docker où lancer le script et les tests (par défaut : exécution sur l'hôte)"
+  flag_test: "`commande` de test"
+  flag_tag: "`étiquette`, répétable"
+  flag_until: "dernière `étape` : branch, mr ou merge (par défaut : mr)"
+  source_required: indiquer des chemins ou des URL, ou bien --scan <dossier>
+  name_single: --name ne s'utilise qu'avec un seul projet
+  failed: "ajout de « %s » impossible : %w"
+  already_present: le dépôt de « %s » est déjà présent sous le nom « %s »
+  done: "Projet « %s » ajouté (cible : %s, jusqu'à : %s)."
+  forge: "Forge « %s » ajoutée (type : %s, jeton lu dans la variable %s)."
+  script_found: "Attention : un script existe déjà pour ce nom et sera utilisé, à relire : %s"
+  no_such_path: ni dossier existant, ni URL de dépôt
+  secret_removed: "Identifiants retirés de l'URL, qui devient : %s"
+  not_a_repository: ce dossier n'est pas un dépôt Git
+  no_origin: ce dépôt n'a pas de remote « origin »
+  not_a_directory: dossier introuvable « %s »
+  scan_interactive: --scan demande un terminal interactif
+  scan_option: "%s (%s)"
+  scan_empty: Aucun nouveau dépôt avec un remote « origin » dans %s.
+  scan_title: Dépôts à ajouter
+
+list:
+  short: Affiche les projets, leur script et leur dernier résultat
+  flag_tag: limite la liste à cette `étiquette`
+  script_yes: oui
+  script_no: non
+  empty: Aucun projet.
+
+remove:
+  use: remove <nom>...
+  short: Retire des projets, après confirmation
+  long: |-
+    Retire des projets de la configuration, après confirmation. Le script et le
+    clone de travail restent sur le disque.
+  name_required: indiquer au moins un nom de projet
+  interactive: la confirmation demande un terminal interactif
+  confirm: "Retirer de la configuration : %s ?"
+  cancelled: Rien n'a été retiré.
+  done: Projet « %s » retiré.
+  script_kept: "Script conservé : %s"
