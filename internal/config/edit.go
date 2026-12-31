@@ -97,6 +97,26 @@ func (e *Editor) AddProject(p Project) error {
 	return nil
 }
 
+// FillTest sets the test command of a project unless it already has one.
+func (e *Editor) FillTest(name, command string) (bool, error) {
+	list := child(e.root, "projects", yaml.SequenceNode)
+	for _, node := range list.Content {
+		if value := get(node, "name"); value == nil || value.Value != name {
+			continue
+		}
+		if current := get(node, "test"); current != nil && current.Value != "" {
+			return false, nil
+		}
+		var value yaml.Node
+		if err := value.Encode(command); err != nil {
+			return false, err
+		}
+		set(node, "test", &value)
+		return true, nil
+	}
+	return false, i18n.E("selection.unknown", name)
+}
+
 // RemoveProject deletes a project.
 func (e *Editor) RemoveProject(name string) error {
 	list := child(e.root, "projects", yaml.SequenceNode)

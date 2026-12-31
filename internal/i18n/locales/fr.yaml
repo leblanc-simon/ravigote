@@ -26,6 +26,7 @@ error:
   flag_value_required: l'option « %s » attend une valeur
   flag_value_invalid: "valeur invalide pour l'option « --%s » : « %s »"
   flag: "option invalide : %v"
+  timeout: délai de %s dépassé
   unexpected_argument: argument inattendu « %s »
 
 prompt:
@@ -93,6 +94,15 @@ table:
   last_result: DERNIER RÉSULTAT
 
 selection:
+  flag_tag: traite les projets qui portent cette `étiquette`
+  flag_all: traite tous les projets
+  exclusive: choisir entre des noms, --tag et --all
+  no_project: aucun projet, commencer par « ravigote add »
+  no_match: aucun projet avec l'étiquette « %s »
+  interactive: indiquer des noms, --tag ou --all (la liste à cocher demande un terminal interactif)
+  never: jamais lancé
+  option: "%s — %s"
+  title: Projets à traiter
   unknown: projet inconnu « %s »
   empty: Aucun projet coché.
 
@@ -145,3 +155,53 @@ remove:
   cancelled: Rien n'a été retiré.
   done: Projet « %s » retiré.
   script_kept: "Script conservé : %s"
+
+workspace:
+  locked: une autre exécution de ravigote traite déjà ce projet
+  no_target: la branche cible « %s » n'existe pas sur le dépôt distant
+
+claude:
+  missing: "la commande « claude » est introuvable : installer Claude Code, ou écrire le script avec « ravigote script <nom> --edit »"
+  option_refused: "l'option « %s » est refusée par la version installée de Claude Code : la mettre à jour (2.1.358 ou plus récente)"
+  failed: "échec de Claude : %s"
+  failed_cost: "échec de Claude : %s (coût estimé : %.2f $)"
+  invalid_answer: réponse de Claude invalide, rien n'a été enregistré
+
+script:
+  use: script [nom...] | script <nom> --show | script <nom> --edit
+  short: Fait écrire le script de mise à jour par Claude, puis demande validation
+  long: |-
+    Fait écrire le script de mise à jour par Claude, en lecture seule, l'affiche et
+    demande validation. Rien n'est enregistré sans accord.
+  flag_show: affiche le script
+  flag_edit: ouvre le script dans $EDITOR, à partir d'un modèle s'il n'existe pas
+  show_or_edit: choisir entre --show et --edit
+  one_name: --show et --edit demandent un seul nom de projet
+  interactive: la validation d'un script demande un terminal interactif
+  none: "le projet « %s » n'a pas de script"
+  empty: le script est vide
+  hidden_characters: le script contient des caractères invisibles ou de contrôle
+  test_hidden_characters: la commande de test contient des caractères invisibles et n'a pas été enregistrée
+  syntax: "erreur de syntaxe Bash : %s"
+  rejected: "script refusé, rien n'a été enregistré : %w (coût estimé : %.2f $)"
+  diff_old: actuel
+  diff_new: nouveau
+  diff: "Différences avec le script actuel :\n%s"
+  cloning: "[%s] mise à jour du clone…"
+  asking: "[%s] Claude analyse le dépôt…"
+  failed: "[%s] Erreur : %s"
+  heading: "──── Script proposé pour %s ────"
+  test_command: "Commande de test proposée : %s"
+  test_kept: "Commande de test déjà configurée, conservée : %s"
+  test_saved: "Commande de test enregistrée pour « %s »."
+  notes: "Notes : %s"
+  cost: "Coût estimé : %.2f $"
+  question: "Que faire du script de « %s » ?"
+  accept: Accepter et enregistrer
+  edit: Modifier dans $EDITOR
+  abandon: Abandonner
+  saved: "Script enregistré : %s"
+  unchanged: Script inchangé.
+  abandoned: Abandon, rien n'a été enregistré.
+  no_editor: la variable EDITOR n'est pas définie
+  editor_failed: "échec de l'éditeur : %w"
