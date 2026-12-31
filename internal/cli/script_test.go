@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"leblanc.io/ravigote/internal/ui"
 )
 
 // fakeClaude installs a claude binary that prints answer. It records its
@@ -239,5 +241,73 @@ func TestScriptDiscussionFailureKeepsDraft(t *testing.T) {
 				t.Errorf("test = %q", p.Test)
 			}
 		})
+	}
+}
+
+// seriesEnv registers un, deux (which has a script) and trois.
+func seriesEnv(t *testing.T) *env {
+	e := scriptEnv(t)
+	for _, name := range []string{"deux", "trois"} {
+		_, work := e.remote("g/"+name, map[string]string{"a": "1"})
+		e.mustRun("add", work)
+	}
+	e.write(e.paths.Script("deux"), "echo ancien\n")
+	// Accept the default choice.
+	e.ui.selected = func(options []ui.Option) []string {
+		var checked []string
+		for _, option := range options {
+			if option.Checked {
+				checked = append(checked, option.Value)
+			}
+		}
+		return checked
+	}
+	return e
+}
+
+func TestScriptSeriesDefaultsToMissingScripts(t *testing.T) {
+	e := seriesEnv(t)
+	e.fakeDiscussion(answer("echo un", ""), answer("echo trois", ""))
+	e.ui.answers = []string{"abandon", "accept"}
+	e.mustRun("script")
+	if e.paths.HasScript("un") || e.read(e.paths.Script("trois")) != "echo trois\n" || e.read(e.paths.Script("deux")) != "echo ancien\n" {
+		t.Error("wrong scripts saved")
+	}
+	for _, want := range []string{"Projet 1 sur 2 : un", "Projet 2 sur 2 : trois", "Scripts enregistrés : trois", "Sans nouveau script : un"} {
+		if !strings.Contains(e.out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, &e.out)
+		}
+	}
+}
+
+func TestScriptSeriesStops(t *testing.T) {
+	for _, last := range []string{"stop", "ctrl+c"} {
+		t.Run(last, func(t *testing.T) {
+			e := seriesEnv(t)
+			e.fakeDiscussion(answer("echo un", ""), answer("echo deux", ""), answer("echo trois", ""))
+			e.ui.answers = []string{"accept", last}
+			e.mustRun("script", "--all")
+			if e.read(e.paths.Script("un")) != "echo un\n" || e.read(e.paths.Script("deux")) != "echo ancien\n" || e.paths.HasScript("trois") {
+				t.Error("wrong scripts saved")
+			}
+			if e.read(filepath.Join(e.home, "count")) != "2\n" {
+				t.Error("Claude called after the stop")
+			}
+			if !strings.Contains(e.out.String(), "Sans nouveau script : deux, trois") {
+				t.Errorf("out:\n%s", &e.out)
+			}
+		})
+	}
+}
+
+func TestScriptSeriesContinuesAfterFailure(t *testing.T) {
+	e := seriesEnv(t)
+	e.fakeDiscussion("oups", answer("echo trois", ""))
+	e.ui.answers = []string{"accept"}
+	if e.run("script") == 0 {
+		t.Error("the failure should be reported")
+	}
+	if e.paths.HasScript("un") || !e.paths.HasScript("trois") {
+		t.Error("wrong scripts saved")
 	}
 }

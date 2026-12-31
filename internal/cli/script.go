@@ -92,7 +92,7 @@ func (a *App) editScript(ctx context.Context, p config.Project) error {
 		a.say(i18n.T("script.unchanged"))
 		return nil
 	}
-	_, err = a.review(ctx, p, current, draft, nil)
+	_, err = a.review(ctx, p, current, draft, nil, 0)
 	return err
 }
 
@@ -102,7 +102,7 @@ func (a *App) generate(ctx context.Context, cfg *config.Config, names []string, 
 	if !a.UI.Interactive() {
 		return i18n.E("script.interactive")
 	}
-	projects, err := a.choose(cfg, names, sel)
+	projects, err := a.choose(cfg, names, sel, a.askForScripts)
 	if err != nil || len(projects) == 0 {
 		return err
 	}
@@ -110,14 +110,41 @@ func (a *App) generate(ctx context.Context, cfg *config.Config, names []string, 
 		return err
 	}
 	redactor := secrets.NewRedactor(cfg.TokenEnvs())
+	var saved, unsaved []string
 	failed := false
-	for _, p := range projects {
-		if err := a.generateOne(ctx, cfg, p, redactor); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+	for i, p := range projects {
+		if len(projects) > 1 {
+			a.say(i18n.T("script.progress", i+1, len(projects), p.Name))
+		}
+		remaining := len(projects) - i - 1
+		ok, err := a.generateOne(ctx, cfg, p, redactor, remaining)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if ok {
+			saved = append(saved, p.Name)
+		} else {
+			unsaved = append(unsaved, p.Name)
+		}
+		// Ctrl+C in the menu gives up the series, not only this project.
+		stopped := errors.Is(err, errStopped) || errors.Is(err, ui.ErrAborted)
+		if err != nil && !stopped {
 			failed = true
 			a.warn(i18n.T("script.failed", p.Name, textx.Visible(redactor.Redact(err.Error()))))
+		}
+		if stopped {
+			for _, left := range projects[i+1:] {
+				unsaved = append(unsaved, left.Name)
+			}
+			break
+		}
+	}
+	if len(projects) > 1 {
+		if len(saved) > 0 {
+			a.say(i18n.T("script.summary_saved", strings.Join(saved, ", ")))
+		}
+		if len(unsaved) > 0 {
+			a.say(i18n.T("script.summary_unsaved", strings.Join(unsaved, ", ")))
 		}
 	}
 	if failed {
@@ -126,18 +153,23 @@ func (a *App) generate(ctx context.Context, cfg *config.Config, names []string, 
 	return nil
 }
 
-func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Project, redactor *secrets.Redactor) error {
+// errStopped ends a series of scripts at the request of the user.
+var errStopped = errors.New("stopped")
+
+// generateOne reports whether the script was saved. remaining is the number of
+// projects that follow.
+func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Project, redactor *secrets.Redactor, remaining int) (bool, error) {
 	proposal, err := a.propose(ctx, cfg, p, redactor, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	draft := script.Normalize(proposal.Script)
 	if err := script.Check(ctx, draft); err != nil {
-		return i18n.E("script.rejected", err, proposal.CostUSD)
+		return false, i18n.E("script.rejected", err, proposal.CostUSD)
 	}
 	current, err := script.Read(a.Paths.Script(p.Name))
 	if err != nil {
-		return err
+		return false, err
 	}
 	a.say(i18n.T("script.heading", p.Name))
 	a.say(textx.Visible(draft))
@@ -152,14 +184,14 @@ func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Proj
 	a.say(i18n.T("script.notes", textx.Visible(proposal.Notes)))
 	a.say(i18n.T("script.cost", proposal.CostUSD))
 
-	saved, err := a.review(ctx, p, current, draft, a.discussion(cfg, p, redactor, &proposal))
+	saved, err := a.review(ctx, p, current, draft, a.discussion(cfg, p, redactor, &proposal), remaining)
 	if err != nil || !saved || proposal.TestCommand == "" {
-		return err
+		return saved, err
 	}
 	if textx.HasHidden(proposal.TestCommand) {
-		return i18n.E("script.test_hidden_characters")
+		return true, i18n.E("script.test_hidden_characters")
 	}
-	return config.Edit(a.Paths, func(e *config.Editor) error {
+	return true, config.Edit(a.Paths, func(e *config.Editor) error {
 		filled, err := e.FillTest(p.Name, proposal.TestCommand)
 		if filled {
 			a.say(i18n.T("script.test_saved", p.Name))
@@ -244,8 +276,9 @@ func cause(ctx context.Context, err error) error {
 }
 
 // review asks the user to accept the script and saves it. It is the only way
-// to write a script. talk is nil when Claude takes no part in it.
-func (a *App) review(ctx context.Context, p config.Project, current, draft string, talk discuss) (bool, error) {
+// to write a script. talk is nil when Claude takes no part in it. remaining is
+// the number of projects that follow in the series.
+func (a *App) review(ctx context.Context, p config.Project, current, draft string, talk discuss, remaining int) (bool, error) {
 	compared := ""
 	for {
 		problem := script.Check(ctx, draft)
@@ -259,8 +292,14 @@ func (a *App) review(ctx context.Context, p config.Project, current, draft strin
 			options = append(options, ui.Option{Label: i18n.T("script.discuss"), Value: "discuss"})
 		}
 		options = append(options,
-			ui.Option{Label: i18n.T("script.edit"), Value: "edit"},
-			ui.Option{Label: i18n.T("script.abandon"), Value: "abandon"})
+			ui.Option{Label: i18n.T("script.edit"), Value: "edit"})
+		if remaining > 0 {
+			options = append(options,
+				ui.Option{Label: i18n.T("script.skip"), Value: "abandon"},
+				ui.Option{Label: i18n.T("script.stop", remaining), Value: "stop"})
+		} else {
+			options = append(options, ui.Option{Label: i18n.T("script.abandon"), Value: "abandon"})
+		}
 		if problem != nil {
 			a.warn(i18n.T("error.prefix", textx.Visible(problem.Error())))
 			options = options[1:]
@@ -290,6 +329,8 @@ func (a *App) review(ctx context.Context, p config.Project, current, draft strin
 			}
 			a.say(i18n.T("script.saved", a.Paths.Script(p.Name)))
 			return true, nil
+		case answer == "stop":
+			return false, errStopped
 		case answer == "discuss" && talk != nil:
 			message, err := a.UI.Text(i18n.T("script.message"))
 			if err != nil {

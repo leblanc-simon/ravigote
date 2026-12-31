@@ -21,9 +21,12 @@ func (s *selection) flags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&s.all, "all", false, i18n.T("selection.flag_all"))
 }
 
+// asker lets the user check projects and returns their names.
+type asker func(*config.Config) ([]string, error)
+
 // choose returns the projects designated by the names or the flags, and asks
 // the user otherwise. It never selects anything implicitly.
-func (a *App) choose(cfg *config.Config, names []string, sel selection) ([]config.Project, error) {
+func (a *App) choose(cfg *config.Config, names []string, sel selection, ask asker) ([]config.Project, error) {
 	given := 0
 	for _, used := range []bool{len(names) > 0, sel.tag != "", sel.all} {
 		if used {
@@ -38,7 +41,7 @@ func (a *App) choose(cfg *config.Config, names []string, sel selection) ([]confi
 	}
 	if given == 0 {
 		var err error
-		if names, err = a.ask(cfg); err != nil {
+		if names, err = ask(cfg); err != nil {
 			return nil, err
 		}
 		if len(names) == 0 {
@@ -65,6 +68,18 @@ func (a *App) choose(cfg *config.Config, names []string, sel selection) ([]confi
 		return nil, i18n.E("selection.no_match", sel.tag)
 	}
 	return out, nil
+}
+
+// askForScripts checks beforehand the projects that have no script.
+func (a *App) askForScripts(cfg *config.Config) ([]string, error) {
+	options := make([]ui.Option, len(cfg.Projects))
+	for i, p := range cfg.Projects {
+		options[i] = ui.Option{Label: i18n.T("selection.without_script", p.Name), Value: p.Name, Checked: true}
+		if a.Paths.HasScript(p.Name) {
+			options[i] = ui.Option{Label: i18n.T("selection.with_script", p.Name), Value: p.Name}
+		}
+	}
+	return a.UI.MultiSelect(i18n.T("selection.script_title"), options)
 }
 
 func (a *App) ask(cfg *config.Config) ([]string, error) {

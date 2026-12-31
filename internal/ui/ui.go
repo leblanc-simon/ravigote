@@ -13,10 +13,14 @@ import (
 	"leblanc.io/ravigote/internal/i18n"
 )
 
+// ErrAborted is returned when the user gives up instead of answering.
+var ErrAborted = i18n.E("prompt.aborted")
+
 // Option is a possible answer.
 type Option struct {
-	Label string
-	Value string
+	Label   string
+	Value   string
+	Checked bool // initial state in a MultiSelect
 }
 
 // Prompter asks questions to the user.
@@ -62,7 +66,7 @@ func (Terminal) Select(title string, options []Option) (string, error) {
 func (Terminal) Browse(dir string, inspect func(string) string) ([]string, error) {
 	paths, confirmed, err := explorer.Run(dir, inspect)
 	if err == nil && !confirmed {
-		err = i18n.E("prompt.aborted")
+		err = ErrAborted
 	}
 	return paths, err
 }
@@ -87,7 +91,7 @@ func (Terminal) Confirm(title string) (bool, error) {
 func convert(options []Option) []huh.Option[string] {
 	out := make([]huh.Option[string], len(options))
 	for i, option := range options {
-		out[i] = huh.NewOption(option.Label, option.Value)
+		out[i] = huh.NewOption(option.Label, option.Value).Selected(option.Checked)
 	}
 	return out
 }
@@ -95,7 +99,7 @@ func convert(options []Option) []huh.Option[string] {
 func run(field huh.Field) error {
 	err := form(field).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
-		return i18n.E("prompt.aborted")
+		return ErrAborted
 	}
 	return err
 }

@@ -107,6 +107,9 @@ selection:
   never: jamais lancé
   option: "%s — %s"
   title: Projets à traiter
+  script_title: Projets dont Claude doit écrire le script (ceux qui n'en ont pas sont cochés)
+  without_script: "%s — pas de script"
+  with_script: "%s — a déjà un script"
   unknown: projet inconnu « %s »
   empty: Aucun projet coché.
 
@@ -186,7 +189,8 @@ script:
   short: Fait écrire le script de mise à jour par Claude, puis demande validation
   long: |-
     Fait écrire le script de mise à jour par Claude, en lecture seule, l'affiche et
-    demande validation. Vous pouvez en discuter avec Claude avant d'accepter.
+    demande validation. Sans nom ni option, propose la liste des projets, où ceux
+    qui n'ont pas de script sont déjà cochés, puis les traite un par un. Vous pouvez en discuter avec Claude avant d'accepter.
     Rien n'est enregistré sans accord.
   flag_show: affiche le script
   flag_edit: ouvre le script dans $EDITOR, à partir d'un modèle s'il n'existe pas
@@ -222,6 +226,11 @@ script:
   discussion_failed: "Pas de réponse exploitable, le script n'a pas changé : %s"
   edit: Modifier dans $EDITOR
   abandon: Abandonner
+  skip: Passer au projet suivant sans enregistrer
+  stop: "Arrêter la série sans enregistrer (projets restants : %d)"
+  progress: "════ Projet %d sur %d : %s ════"
+  summary_saved: "Scripts enregistrés : %s"
+  summary_unsaved: "Sans nouveau script : %s"
   saved: "Script enregistré : %s"
   unchanged: Script inchangé.
   abandoned: Abandon, rien n'a été enregistré.

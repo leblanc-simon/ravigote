@@ -35,6 +35,9 @@ func (f *fakeUI) Select(title string, _ []ui.Option) (string, error) {
 	f.titles = append(f.titles, title)
 	answer := f.answers[0]
 	f.answers = f.answers[1:]
+	if answer == "ctrl+c" {
+		return "", ui.ErrAborted
+	}
 	return answer, nil
 }
 func (f *fakeUI) Browse(dir string, inspect func(string) string) ([]string, error) {

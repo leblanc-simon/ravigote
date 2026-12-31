@@ -50,7 +50,7 @@ func (a *App) engine(cmd *cobra.Command, names []string, opts runOptions) (*pipe
 			return nil, nil, i18n.E("run.invalid_parallel")
 		}
 	}
-	projects, err := a.choose(cfg, names, opts.selection)
+	projects, err := a.choose(cfg, names, opts.selection, a.ask)
 	if err != nil {
 		return nil, nil, err
 	}
