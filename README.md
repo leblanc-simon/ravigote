@@ -22,6 +22,8 @@ go build -o ravigote . && install -m 755 ravigote ~/.local/bin/
    ravigote add ~/dev/mon-projet --test "composer install && composer test" --tag symfony
    ```
 
+   Sans argument, `ravigote add` ouvre un explorateur : `→` et `←` pour naviguer, `espace` pour cocher, `entrée` pour ajouter. La sélection est conservée d'un dossier à l'autre. Il s'ouvre à côté du dépôt courant, ou dans le dossier courant. Les options, comme `--test` ou `--tag`, s'appliquent à tous les projets cochés.
+
 2. Faire écrire le script, le relire et l'accepter :
 
    ```bash
@@ -172,6 +174,7 @@ Les logs contiennent la sortie du script et des tests. Les jetons des forges y s
 - **Identifiants dans une URL** : retirés par `add`, refusés dans la configuration.
 - **Merge refusé ou CI non verte** : compte comme un échec pour le code de sortie, même si la MR est bien ouverte.
 - **Erreurs passagères de la forge pendant l'attente** : l'attente continue, et s'arrête à la cinquième lecture en erreur de suite.
+- **Plusieurs projets cochés** (explorateur ou `--scan`) : si l'un ne peut pas être ajouté, les autres le sont quand même, et le code de sortie est non nul. Avec des chemins ou des URL en argument, c'est tout ou rien.
 - **`--scan`** ignore les dossiers `node_modules` et `vendor`, ainsi que les worktrees et les sous-modules.
 
 ## Développement

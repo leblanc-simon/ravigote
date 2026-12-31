@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -48,29 +49,55 @@ func (a *App) add(ctx context.Context, args []string, opts addOptions) error {
 	if !config.ValidUntil(opts.until) {
 		return i18n.E("config.invalid_until", opts.until)
 	}
-	if (opts.scan == "") == (len(args) == 0) {
-		return i18n.E("add.source_required")
+	if opts.scan != "" && len(args) > 0 {
+		return i18n.E("add.source_exclusive")
 	}
-	if opts.name != "" && (opts.scan != "" || len(args) > 1) {
+	if opts.name != "" && opts.scan != "" {
 		return i18n.E("add.name_single")
 	}
 	cfg, err := config.Load(a.Paths.Config())
 	if err != nil {
 		return err
 	}
-	if opts.scan != "" {
-		if args, err = a.scan(ctx, cfg, opts.scan); err != nil || len(args) == 0 {
+	// With a list that was checked by hand, a project that cannot be added does
+	// not discard the others.
+	checked := len(args) == 0
+	failed := false
+	problem := func(name string, err error) error {
+		err = i18n.E("add.failed", name, err)
+		if !checked || ctx.Err() != nil {
+			return err
+		}
+		failed = true
+		a.warn(i18n.T("error.prefix", err))
+		return nil
+	}
+	if checked {
+		if opts.scan != "" {
+			args, err = a.scan(ctx, cfg, opts.scan)
+		} else {
+			args, err = a.browse(ctx, cfg)
+		}
+		if err != nil || len(args) == 0 {
 			return err
 		}
 	}
+	if opts.name != "" && len(args) > 1 {
+		return i18n.E("add.name_single")
+	}
 
 	var projects []config.Project
-	for _, arg := range args {
-		project, err := a.describe(ctx, arg, opts)
-		if err != nil {
-			return i18n.E("add.failed", redactURL(arg), err)
+	for i, found := range a.describeAll(ctx, args, opts) {
+		if found.err != nil {
+			if err := problem(redactURL(args[i]), found.err); err != nil {
+				return err
+			}
+			continue
 		}
-		projects = append(projects, project)
+		projects = append(projects, found.project)
+	}
+	if len(projects) == 0 {
+		return errReported
 	}
 
 	var messages []string
@@ -81,10 +108,16 @@ func (a *App) add(ctx context.Context, args []string, opts addOptions) error {
 				return err
 			}
 			if existing, ok := findURL(e.Config, parsed); ok {
-				return i18n.E("add.already_present", project.Name, existing)
+				if err := problem(project.Name, i18n.E("add.already_present", existing)); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := e.AddProject(project); err != nil {
-				return err
+				if err := problem(project.Name, err); err != nil {
+					return err
+				}
+				continue
 			}
 			messages = append(messages, i18n.T("add.done", project.Name, project.Target, project.Until))
 			if _, known := e.Config.Forge(parsed.Host); !known {
@@ -103,8 +136,65 @@ func (a *App) add(ctx context.Context, args []string, opts addOptions) error {
 	if err != nil {
 		return err
 	}
-	a.say(strings.Join(messages, "\n"))
+	if len(messages) > 0 {
+		a.say(strings.Join(messages, "\n"))
+	}
+	if failed {
+		return errReported
+	}
 	return nil
+}
+
+// browse opens the explorer in the current directory.
+func (a *App) browse(ctx context.Context, cfg *config.Config) ([]string, error) {
+	if !a.UI.Interactive() {
+		return nil, i18n.E("add.source_required")
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	return a.UI.Browse(dir, func(path string) string {
+		url, err := originURL(ctx, path)
+		if err != nil {
+			return i18n.T("add.browse_no_origin")
+		}
+		parsed, err := giturl.Parse(url)
+		if err != nil {
+			return i18n.T("add.browse_unsupported")
+		}
+		if name, known := findURL(cfg, parsed); known {
+			return i18n.T("add.browse_known", name)
+		}
+		return ""
+	})
+}
+
+type described struct {
+	project config.Project
+	err     error
+}
+
+// describeAll describes the projects a few at a time, because each one may
+// need an answer from its remote. The order is kept.
+func (a *App) describeAll(ctx context.Context, args []string, opts addOptions) []described {
+	if len(args) > 1 {
+		a.warn(i18n.T("add.reading", len(args)))
+	}
+	out := make([]described, len(args))
+	slots := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, arg := range args {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			out[i].project, out[i].err = a.describe(ctx, arg, opts)
+			<-slots
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // describe builds the project designated by a path or a URL.

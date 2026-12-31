@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/mattn/go-isatty"
 
+	"leblanc.io/ravigote/internal/explorer"
 	"leblanc.io/ravigote/internal/i18n"
 )
 
@@ -26,6 +27,9 @@ type Prompter interface {
 	MultiSelect(title string, options []Option) ([]string, error)
 	// Select returns the value of the chosen option.
 	Select(title string, options []Option) (string, error)
+	// Browse opens a directory explorer on dir and returns the repositories
+	// checked. inspect tells why a repository cannot be checked, if so.
+	Browse(dir string, inspect func(string) string) ([]string, error)
 	// Text asks for a free text, empty if the user gives up.
 	Text(title string) (string, error)
 	// Confirm asks a yes or no question; the default answer is no.
@@ -52,6 +56,15 @@ func (Terminal) Select(title string, options []Option) (string, error) {
 	var value string
 	field := huh.NewSelect[string]().Title(title).Options(convert(options)...).Value(&value)
 	return value, run(field)
+}
+
+// Browse implements Prompter.
+func (Terminal) Browse(dir string, inspect func(string) string) ([]string, error) {
+	paths, confirmed, err := explorer.Run(dir, inspect)
+	if err == nil && !confirmed {
+		err = i18n.E("prompt.aborted")
+	}
+	return paths, err
 }
 
 // Text implements Prompter.

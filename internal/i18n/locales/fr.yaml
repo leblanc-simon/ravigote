@@ -111,9 +111,11 @@ selection:
   empty: Aucun projet coché.
 
 add:
-  use: add <chemin|url>... | add --scan <dossier>
+  use: add [chemin|url]... | add --scan <dossier>
   short: Ajoute des projets
   long: |-
+    Sans argument, ouvre un explorateur de dossiers où cocher plusieurs dépôts.
+
     Ajoute des projets à partir d'une URL ou du chemin d'un dépôt local, dont le
     remote « origin » est utilisé. Le dossier local n'est jamais modifié.
   flag_scan: cherche les dépôts Git de ce `dossier` et propose de les cocher
@@ -123,10 +125,15 @@ add:
   flag_test: "`commande` de test"
   flag_tag: "`étiquette`, répétable"
   flag_until: "dernière `étape` : branch, mr ou merge (par défaut : mr)"
-  source_required: indiquer des chemins ou des URL, ou bien --scan <dossier>
+  source_required: indiquer des chemins, des URL ou --scan <dossier> (l'explorateur demande un terminal interactif)
+  source_exclusive: choisir entre des chemins ou des URL et --scan
+  reading: Interrogation de %d dépôts…
+  browse_no_origin: sans remote « origin »
+  browse_unsupported: URL non prise en charge
+  browse_known: déjà ajouté (%s)
   name_single: --name ne s'utilise qu'avec un seul projet
   failed: "ajout de « %s » impossible : %w"
-  already_present: le dépôt de « %s » est déjà présent sous le nom « %s »
+  already_present: ce dépôt est déjà présent sous le nom « %s »
   done: "Projet « %s » ajouté (cible : %s, jusqu'à : %s)."
   forge: "Forge « %s » ajoutée (type : %s, jeton lu dans la variable %s)."
   script_found: "Attention : un script existe déjà pour ce nom et sera utilisé, à relire : %s"
@@ -302,3 +309,16 @@ update:
     avec --major, s'arrête toujours à la MR.
     Sans nom ni option, propose une liste à cocher.
   flag_until: "dernière `étape` : branch, mr ou merge (par défaut : celle du projet)"
+
+explorer:
+  title: Dépôts à ajouter
+  filter: "Filtre : %s"
+  loading: Lecture du dossier…
+  unreadable: "Dossier illisible : %s"
+  empty: Aucun sous-dossier.
+  count: "%d dépôt(s) coché(s)"
+  inside: "(%d coché(s))"
+  nothing_checked: Aucun dépôt coché. Cochez avec espace, ouvrez un dossier avec →.
+  not_a_repository: Ce dossier n'est pas un dépôt Git. Ouvrez-le avec →.
+  help: espace cocher • → ouvrir • ← dossier parent • entrée ajouter • échap abandonner
+  help_more: a tout cocher • / filtrer • . dossiers cachés

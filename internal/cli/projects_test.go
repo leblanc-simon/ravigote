@@ -94,3 +94,37 @@ func TestErrorsAreTranslated(t *testing.T) {
 		}
 	}
 }
+
+func TestAddExplorer(t *testing.T) {
+	e := newEnv(t)
+	_, known := e.remote("g/connu", map[string]string{"a": "1"})
+	_, one := e.remote("g/un", map[string]string{"a": "1"})
+	_, two := e.remote("g/deux", map[string]string{"a": "1"})
+	_, broken := e.remote("g/casse", map[string]string{"a": "1"})
+	e.mustRun("add", known)
+	if e.run("add") == 0 {
+		t.Error("explorer opened without a terminal")
+	}
+	e.ui.interactive = true
+	e.ui.browse = func(_ string, inspect func(string) string) []string {
+		if inspect(known) == "" || inspect(one) != "" || inspect(e.home) == "" {
+			t.Errorf("inspect: %q %q %q", inspect(known), inspect(one), inspect(e.home))
+		}
+		return []string{one, broken, two}
+	}
+	if err := os.RemoveAll(e.remotes + "/g/casse.git"); err != nil {
+		t.Fatal(err)
+	}
+	// The unreachable repository does not prevent the others from being added.
+	if e.run("add", "--tag", "x") == 0 {
+		t.Error("the failure should be reported")
+	}
+	cfg := e.config()
+	if len(cfg.Projects) != 3 || cfg.Projects[1].Name != "un" || cfg.Projects[2].Name != "deux" || len(cfg.Projects[2].Tags) != 1 {
+		t.Errorf("projects = %+v", cfg.Projects)
+	}
+	e.ui.browse = func(string, func(string) string) []string { return []string{one, two} }
+	if e.run("add", "--name", "x") == 0 {
+		t.Error("--name accepted for several projects")
+	}
+}

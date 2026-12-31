@@ -21,6 +21,7 @@ type fakeUI struct {
 	selected    func([]ui.Option) []string
 	answers     []string
 	messages    []string
+	browse      func(dir string, inspect func(string) string) []string
 	confirm     bool
 	titles      []string
 }
@@ -35,6 +36,9 @@ func (f *fakeUI) Select(title string, _ []ui.Option) (string, error) {
 	answer := f.answers[0]
 	f.answers = f.answers[1:]
 	return answer, nil
+}
+func (f *fakeUI) Browse(dir string, inspect func(string) string) ([]string, error) {
+	return f.browse(dir, inspect), nil
 }
 func (f *fakeUI) Text(string) (string, error) {
 	message := f.messages[0]
