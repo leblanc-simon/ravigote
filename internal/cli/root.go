@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -24,6 +25,8 @@ type App struct {
 	UI    ui.Prompter
 	Out   io.Writer
 	Err   io.Writer
+
+	mu sync.Mutex // keeps the messages of parallel projects apart
 }
 
 // Main runs the command line and returns the exit code.
@@ -59,8 +62,14 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	return 1
 }
 
-func (a *App) say(text string)  { fmt.Fprintln(a.Out, text) }
-func (a *App) warn(text string) { fmt.Fprintln(a.Err, text) }
+func (a *App) say(text string)  { a.print(a.Out, text) }
+func (a *App) warn(text string) { a.print(a.Err, text) }
+
+func (a *App) print(w io.Writer, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	fmt.Fprintln(w, text)
+}
 
 func (a *App) root() *cobra.Command {
 	root := &cobra.Command{
@@ -82,7 +91,7 @@ func (a *App) root() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return flagError(err) })
 	root.SetUsageTemplate(usageTemplate())
-	root.AddCommand(a.addCommand(), a.listCommand(), a.removeCommand(), a.scriptCommand())
+	root.AddCommand(a.addCommand(), a.listCommand(), a.removeCommand(), a.scriptCommand(), a.checkCommand())
 	for _, cmd := range append(root.Commands(), root) {
 		cmd.Flags().BoolP("help", "h", false, i18n.T("help.flag"))
 		cmd.Flags().SortFlags = false

@@ -92,6 +92,9 @@ table:
   tags: ÉTIQUETTES
   script: SCRIPT
   last_result: DERNIER RÉSULTAT
+  result: RÉSULTAT
+  detail: DÉTAIL
+  link: LIEN
 
 selection:
   flag_tag: traite les projets qui portent cette `étiquette`
@@ -158,6 +161,8 @@ remove:
 
 workspace:
   locked: une autre exécution de ravigote traite déjà ce projet
+  submodule: "nettoyage du sous-module « %s » impossible : %w"
+  git_used: le script ou les tests ont modifié l'état de Git, ce que le contrat interdit
   no_target: la branche cible « %s » n'existe pas sur le dépôt distant
 
 claude:
@@ -205,3 +210,33 @@ script:
   abandoned: Abandon, rien n'a été enregistré.
   no_editor: la variable EDITOR n'est pas définie
   editor_failed: "échec de l'éditeur : %w"
+
+runner:
+  docker_missing: "la commande « docker » est introuvable, alors que le projet indique une image"
+  docker_failed: "Docker n'a pas pu lancer l'image « %s »"
+
+pipeline:
+  preparing: préparation du clone…
+  running_script: lancement du script (%s)…
+  running_tests: lancement des tests…
+  interrupted: interrompu
+  see_log: "%s (journal : %s)"
+  no_script: "lancer « ravigote script %s »"
+  exit_code: code de sortie %d
+  new_files: "nouveaux fichiers non commités : %s"
+  more_files: "%s et %d de plus"
+  no_test: aucune commande de test configurée
+
+run:
+  flag_major: autorise les changements de version majeure
+  flag_parallel: "`nombre` de projets traités en même temps (par défaut : celui de la configuration)"
+  invalid_parallel: --parallel doit valoir au moins 1
+  progress: "[%s] %s"
+
+check:
+  short: "Simulation : lance le script et les tests, affiche le diff, ne commite rien"
+  long: |-
+    Lance le script et les tests dans le clone de travail, puis affiche le diff.
+    Rien n'est commité ni poussé. Sans nom ni option, propose une liste à cocher.
+  diff: "──── %s ────\n%s"
+  available: mise à jour possible
