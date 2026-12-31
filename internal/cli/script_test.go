@@ -255,6 +255,9 @@ func seriesEnv(t *testing.T) *env {
 	// Accept the default choice.
 	e.ui.selected = func(options []ui.Option) []string {
 		var checked []string
+		if len(options) != 3 || options[2].Value != "deux" {
+			e.t.Errorf("the project with a script should come last: %v", options)
+		}
 		for _, option := range options {
 			if option.Checked {
 				checked = append(checked, option.Value)

@@ -70,16 +70,18 @@ func (a *App) choose(cfg *config.Config, names []string, sel selection, ask aske
 	return out, nil
 }
 
-// askForScripts checks beforehand the projects that have no script.
+// askForScripts checks beforehand the projects that have no script. They come
+// first: the list opens on the first checked option and hides those above it.
 func (a *App) askForScripts(cfg *config.Config) ([]string, error) {
-	options := make([]ui.Option, len(cfg.Projects))
-	for i, p := range cfg.Projects {
-		options[i] = ui.Option{Label: i18n.T("selection.without_script", p.Name), Value: p.Name, Checked: true}
+	var without, with []ui.Option
+	for _, p := range cfg.Projects {
 		if a.Paths.HasScript(p.Name) {
-			options[i] = ui.Option{Label: i18n.T("selection.with_script", p.Name), Value: p.Name}
+			with = append(with, ui.Option{Label: i18n.T("selection.with_script", p.Name), Value: p.Name})
+		} else {
+			without = append(without, ui.Option{Label: i18n.T("selection.without_script", p.Name), Value: p.Name, Checked: true})
 		}
 	}
-	return a.UI.MultiSelect(i18n.T("selection.script_title"), options)
+	return a.UI.MultiSelect(i18n.T("selection.script_title"), append(without, with...))
 }
 
 func (a *App) ask(cfg *config.Config) ([]string, error) {
