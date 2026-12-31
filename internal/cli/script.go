@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,7 +92,7 @@ func (a *App) editScript(ctx context.Context, p config.Project) error {
 		a.say(i18n.T("script.unchanged"))
 		return nil
 	}
-	_, err = a.review(ctx, p, current, draft)
+	_, err = a.review(ctx, p, current, draft, nil)
 	return err
 }
 
@@ -126,7 +127,7 @@ func (a *App) generate(ctx context.Context, cfg *config.Config, names []string, 
 }
 
 func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Project, redactor *secrets.Redactor) error {
-	proposal, err := a.propose(ctx, cfg, p, redactor)
+	proposal, err := a.propose(ctx, cfg, p, redactor, nil)
 	if err != nil {
 		return err
 	}
@@ -151,7 +152,7 @@ func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Proj
 	a.say(i18n.T("script.notes", textx.Visible(proposal.Notes)))
 	a.say(i18n.T("script.cost", proposal.CostUSD))
 
-	saved, err := a.review(ctx, p, current, draft)
+	saved, err := a.review(ctx, p, current, draft, a.discussion(cfg, p, redactor, &proposal))
 	if err != nil || !saved || proposal.TestCommand == "" {
 		return err
 	}
@@ -167,8 +168,51 @@ func (a *App) generateOne(ctx context.Context, cfg *config.Config, p config.Proj
 	})
 }
 
+// discuss sends a message about draft to Claude and returns the new draft.
+type discuss func(ctx context.Context, draft, message string) (string, error)
+
+// discussion lets the user talk with Claude about proposal, which follows the
+// changes of the test command. A failed exchange changes nothing.
+func (a *App) discussion(cfg *config.Config, p config.Project, redactor *secrets.Redactor, proposal *claude.Proposal) discuss {
+	var exchanges []claude.Exchange
+	total := proposal.CostUSD
+	return func(ctx context.Context, draft, message string) (string, error) {
+		answer, err := a.propose(ctx, cfg, p, redactor, &claude.Discussion{
+			Exchanges: append(slices.Clone(exchanges), claude.Exchange{User: message}),
+			Script:    draft, TestCommand: proposal.TestCommand,
+		})
+		if err != nil {
+			return draft, err
+		}
+		total += answer.CostUSD
+		updated := script.Normalize(answer.Script)
+		if updated != draft {
+			if err := script.Check(ctx, updated); err != nil {
+				return draft, i18n.E("script.rejected", err, total)
+			}
+		}
+		exchanges = append(exchanges, claude.Exchange{User: message, Claude: answer.Reply})
+		a.say(i18n.T("script.reply", textx.Visible(answer.Reply)))
+		if updated != draft {
+			diff, err := script.Diff(ctx, draft, updated)
+			if err != nil {
+				return draft, err
+			}
+			a.say(i18n.T("script.revised", textx.Visible(diff)))
+		} else {
+			a.say(i18n.T("script.not_revised"))
+		}
+		if answer.TestCommand != proposal.TestCommand {
+			a.say(i18n.T("script.test_command", textx.Visible(answer.TestCommand)))
+			proposal.TestCommand = answer.TestCommand
+		}
+		a.say(i18n.T("script.total_cost", total))
+		return updated, nil
+	}
+}
+
 // propose refreshes the clone and calls Claude in it.
-func (a *App) propose(ctx context.Context, cfg *config.Config, p config.Project, redactor *secrets.Redactor) (claude.Proposal, error) {
+func (a *App) propose(ctx context.Context, cfg *config.Config, p config.Project, redactor *secrets.Redactor, talk *claude.Discussion) (claude.Proposal, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, time.Duration(cfg.Timeout), i18n.E("error.timeout", time.Duration(cfg.Timeout)))
 	defer cancel()
 	log, err := runlog.Create(a.Paths, p.Name, redactor)
@@ -186,7 +230,7 @@ func (a *App) propose(ctx context.Context, cfg *config.Config, p config.Project,
 	a.warn(i18n.T("script.asking", p.Name))
 	proposal, err := claude.Generate(ctx, claude.Request{
 		Dir: clone.Dir, Model: cfg.Claude.Model, MaxBudgetUSD: cfg.Claude.MaxBudgetUSD,
-		TokenNames: cfg.TokenEnvs(), Log: log,
+		TokenNames: cfg.TokenEnvs(), Log: log, Discussion: talk,
 	})
 	return proposal, cause(ctx, err)
 }
@@ -200,8 +244,9 @@ func cause(ctx context.Context, err error) error {
 }
 
 // review asks the user to accept the script and saves it. It is the only way
-// to write a script.
-func (a *App) review(ctx context.Context, p config.Project, current, draft string) (bool, error) {
+// to write a script. talk is nil when Claude takes no part in it.
+func (a *App) review(ctx context.Context, p config.Project, current, draft string, talk discuss) (bool, error) {
+	compared := ""
 	for {
 		problem := script.Check(ctx, draft)
 		if ctx.Err() != nil {
@@ -209,22 +254,30 @@ func (a *App) review(ctx context.Context, p config.Project, current, draft strin
 		}
 		options := []ui.Option{
 			{Label: i18n.T("script.accept"), Value: "accept"},
-			{Label: i18n.T("script.edit"), Value: "edit"},
-			{Label: i18n.T("script.abandon"), Value: "abandon"},
 		}
+		if talk != nil {
+			options = append(options, ui.Option{Label: i18n.T("script.discuss"), Value: "discuss"})
+		}
+		options = append(options,
+			ui.Option{Label: i18n.T("script.edit"), Value: "edit"},
+			ui.Option{Label: i18n.T("script.abandon"), Value: "abandon"})
 		if problem != nil {
 			a.warn(i18n.T("error.prefix", textx.Visible(problem.Error())))
 			options = options[1:]
-		} else if current != "" {
+		} else if current != "" && draft != compared {
+			compared = draft
 			diff, err := script.Diff(ctx, current, draft)
 			if err != nil {
 				return false, err
 			}
 			if diff == "" {
 				a.say(i18n.T("script.unchanged"))
-				return true, nil
+				if talk == nil {
+					return true, nil
+				}
+			} else {
+				a.say(i18n.T("script.diff", textx.Visible(diff)))
 			}
-			a.say(i18n.T("script.diff", textx.Visible(diff)))
 		}
 		answer, err := a.UI.Select(i18n.T("script.question", p.Name), options)
 		if err != nil {
@@ -237,6 +290,22 @@ func (a *App) review(ctx context.Context, p config.Project, current, draft strin
 			}
 			a.say(i18n.T("script.saved", a.Paths.Script(p.Name)))
 			return true, nil
+		case answer == "discuss" && talk != nil:
+			message, err := a.UI.Text(i18n.T("script.message"))
+			if err != nil {
+				return false, err
+			}
+			if message == "" {
+				continue
+			}
+			updated, err := talk(ctx, draft, message)
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			if err != nil {
+				a.warn(i18n.T("script.discussion_failed", textx.Visible(err.Error())))
+			}
+			draft = updated
 		case answer == "edit":
 			edited, err := a.openEditor(ctx, draft)
 			if err != nil {

@@ -43,6 +43,7 @@ prompt:
   select_none: tout décocher
   submit: valider
   switch: changer
+  new_line: nouvelle ligne
 
 url:
   invalid: "URL de dépôt invalide (formes acceptées : git@hôte:groupe/projet.git, ssh://… ou https://…)"
@@ -178,7 +179,8 @@ script:
   short: Fait écrire le script de mise à jour par Claude, puis demande validation
   long: |-
     Fait écrire le script de mise à jour par Claude, en lecture seule, l'affiche et
-    demande validation. Rien n'est enregistré sans accord.
+    demande validation. Vous pouvez en discuter avec Claude avant d'accepter.
+    Rien n'est enregistré sans accord.
   flag_show: affiche le script
   flag_edit: ouvre le script dans $EDITOR, à partir d'un modèle s'il n'existe pas
   show_or_edit: choisir entre --show et --edit
@@ -204,6 +206,13 @@ script:
   cost: "Coût estimé : %.2f $"
   question: "Que faire du script de « %s » ?"
   accept: Accepter et enregistrer
+  discuss: Discuter avec Claude (question ou changement)
+  message: Votre message à Claude (vide pour revenir)
+  reply: "Claude : %s"
+  revised: "Modifications apportées au script :\n%s"
+  not_revised: Le script n'a pas changé.
+  total_cost: "Coût estimé depuis le début : %.2f $"
+  discussion_failed: "Pas de réponse exploitable, le script n'a pas changé : %s"
   edit: Modifier dans $EDITOR
   abandon: Abandonner
   saved: "Script enregistré : %s"

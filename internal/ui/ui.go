@@ -4,6 +4,7 @@ package ui
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/charmbracelet/huh"
 	"github.com/mattn/go-isatty"
@@ -25,6 +26,8 @@ type Prompter interface {
 	MultiSelect(title string, options []Option) ([]string, error)
 	// Select returns the value of the chosen option.
 	Select(title string, options []Option) (string, error)
+	// Text asks for a free text, empty if the user gives up.
+	Text(title string) (string, error)
 	// Confirm asks a yes or no question; the default answer is no.
 	Confirm(title string) (bool, error)
 }
@@ -51,6 +54,16 @@ func (Terminal) Select(title string, options []Option) (string, error) {
 	return value, run(field)
 }
 
+// Text implements Prompter.
+func (Terminal) Text(title string) (string, error) {
+	var value string
+	err := form(huh.NewText().Title(title).Lines(4).CharLimit(4000).ExternalEditor(false).Value(&value)).Run()
+	if errors.Is(err, huh.ErrUserAborted) {
+		return "", nil
+	}
+	return strings.TrimSpace(value), err
+}
+
 // Confirm implements Prompter.
 func (Terminal) Confirm(title string) (bool, error) {
 	var value bool
@@ -67,11 +80,15 @@ func convert(options []Option) []huh.Option[string] {
 }
 
 func run(field huh.Field) error {
-	err := huh.NewForm(huh.NewGroup(field)).WithKeyMap(keyMap()).Run()
+	err := form(field).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
 		return i18n.E("prompt.aborted")
 	}
 	return err
+}
+
+func form(field huh.Field) *huh.Form {
+	return huh.NewForm(huh.NewGroup(field)).WithKeyMap(keyMap())
 }
 
 func keyMap() *huh.KeyMap {
@@ -97,6 +114,10 @@ func keyMap() *huh.KeyMap {
 	keys.Select.ClearFilter.SetHelp("échap", i18n.T("prompt.clear_filter"))
 	keys.Select.Next.SetHelp("entrée", submit)
 	keys.Select.Submit.SetHelp("entrée", submit)
+
+	keys.Text.NewLine.SetHelp("alt+entrée", i18n.T("prompt.new_line"))
+	keys.Text.Next.SetHelp("entrée", submit)
+	keys.Text.Submit.SetHelp("entrée", submit)
 
 	keys.Confirm.Toggle.SetHelp("←/→", i18n.T("prompt.switch"))
 	keys.Confirm.Next.SetHelp("entrée", submit)

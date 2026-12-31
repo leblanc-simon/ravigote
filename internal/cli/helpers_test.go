@@ -20,6 +20,7 @@ type fakeUI struct {
 	interactive bool
 	selected    func([]ui.Option) []string
 	answers     []string
+	messages    []string
 	confirm     bool
 	titles      []string
 }
@@ -34,6 +35,11 @@ func (f *fakeUI) Select(title string, _ []ui.Option) (string, error) {
 	answer := f.answers[0]
 	f.answers = f.answers[1:]
 	return answer, nil
+}
+func (f *fakeUI) Text(string) (string, error) {
+	message := f.messages[0]
+	f.messages = f.messages[1:]
+	return message, nil
 }
 func (f *fakeUI) Confirm(title string) (bool, error) {
 	f.titles = append(f.titles, title)

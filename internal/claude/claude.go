@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -24,7 +25,27 @@ import (
 //go:embed prompt.md
 var prompt string
 
+//go:embed followup.md
+var followup string
+
 const schema = `{"type":"object","properties":{"script":{"type":"string"},"test_command":{"type":"string"},"notes":{"type":"string"}},"required":["script","test_command","notes"]}`
+
+// The answer to a message also holds a reply.
+const replySchema = `{"type":"object","properties":{"reply":{"type":"string"},"script":{"type":"string"},"test_command":{"type":"string"},"notes":{"type":"string"}},"required":["reply","script","test_command","notes"]}`
+
+// Exchange is a message of the user and the reply of Claude.
+type Exchange struct {
+	User   string `json:"user"`
+	Claude string `json:"claude,omitempty"` // empty for the message to answer
+}
+
+// Discussion is what Claude needs to go on with a review. It is sent again in
+// full each time, because no session is kept on disk.
+type Discussion struct {
+	Exchanges   []Exchange `json:"discussion"`
+	Script      string     `json:"script"`
+	TestCommand string     `json:"test_command"`
+}
 
 // Request describes a generation.
 type Request struct {
@@ -33,6 +54,7 @@ type Request struct {
 	MaxBudgetUSD float64
 	TokenNames   []string // variables hidden from Claude
 	Log          io.Writer
+	Discussion   *Discussion // nil for the first proposal
 }
 
 // Proposal is the answer of Claude, to be reviewed by the user.
@@ -41,6 +63,7 @@ type Proposal struct {
 	TestCommand string
 	Notes       string
 	CostUSD     float64
+	Reply       string // only in a discussion
 }
 
 // Available checks that the claude binary is installed.
@@ -51,30 +74,42 @@ func Available() error {
 	return nil
 }
 
-func arguments(req Request) []string {
-	args := []string{"claude", "-p", prompt,
+func arguments(req Request) ([]string, error) {
+	text, form := prompt, schema
+	if req.Discussion != nil {
+		data, err := json.MarshalIndent(req.Discussion, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		text, form = prompt+"\n"+fmt.Sprintf(followup, data), replySchema
+	}
+	args := []string{"claude", "-p", text,
 		"--restricted", "--strict-mcp-config",
 		"--tools", "Read,Glob,Grep",
 		"--permission-prompts", "none",
 		"--no-session-persistence",
 		"--max-budget-usd", strconv.FormatFloat(req.MaxBudgetUSD, 'f', -1, 64),
 		"--output-format", "json",
-		"--json-schema", schema,
+		"--json-schema", form,
 	}
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
-	return args
+	return args, nil
 }
 
 var unknownOption = regexp.MustCompile(`unknown option '([^']+)'`)
 
 // Generate runs Claude and checks the form of its answer.
 func Generate(ctx context.Context, req Request) (Proposal, error) {
+	args, err := arguments(req)
+	if err != nil {
+		return Proposal{}, err
+	}
 	var stdout, stderr bytes.Buffer
 	runErr := proc.Run(ctx, proc.Spec{
 		Dir: req.Dir, Env: gitx.CleanEnv(secrets.WithoutTokens(os.Environ(), req.TokenNames)),
-		Args: arguments(req), Stdout: &stdout, Stderr: io.MultiWriter(&stderr, req.Log),
+		Args: args, Stdout: &stdout, Stderr: io.MultiWriter(&stderr, req.Log),
 	})
 	if ctx.Err() != nil {
 		return Proposal{}, ctx.Err()
@@ -107,12 +142,19 @@ func Generate(ctx context.Context, req Request) (Proposal, error) {
 		Script      *string `json:"script"`
 		TestCommand *string `json:"test_command"`
 		Notes       *string `json:"notes"`
+		Reply       *string `json:"reply"`
 	}
 	if len(answer.Structured) == 0 || json.Unmarshal(answer.Structured, &output) != nil ||
-		output.Script == nil || output.TestCommand == nil || output.Notes == nil {
+		output.Script == nil || output.TestCommand == nil || output.Notes == nil ||
+		(req.Discussion != nil && output.Reply == nil) {
 		return Proposal{}, i18n.E("claude.invalid_answer")
 	}
+	reply := ""
+	if output.Reply != nil {
+		reply = strings.TrimSpace(*output.Reply)
+	}
 	return Proposal{
+		Reply:  reply,
 		Script: *output.Script, TestCommand: strings.TrimSpace(*output.TestCommand),
 		Notes: strings.TrimSpace(*output.Notes), CostUSD: answer.CostUSD,
 	}, nil

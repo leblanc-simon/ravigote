@@ -28,6 +28,8 @@ go build -o ravigote . && install -m 755 ravigote ~/.local/bin/
    ravigote script mon-projet
    ```
 
+   Avant d'accepter, « Discuter avec Claude » permet de poser une question ou de demander un changement, autant de fois que nécessaire. Claude reste en lecture seule et seul le script accepté est enregistré. Chaque message est un nouvel appel, limité par `max_budget_usd` ; le coût cumulé est affiché. La discussion n'est pas conservée.
+
    Sans Claude, `ravigote script mon-projet --edit` part d'un modèle.
 
 3. Simuler. Rien n'est commité ni poussé :

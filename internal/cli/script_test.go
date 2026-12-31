@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -168,5 +169,75 @@ func TestScriptEditAndShow(t *testing.T) {
 	e.run("script", "un", "--edit")
 	if e.read(e.paths.Script("un")) != "echo manuel\n" {
 		t.Error("invalid script saved")
+	}
+}
+
+// fakeDiscussion makes claude give each answer in turn, and records the
+// arguments of call n in claude.args.n.
+func (e *env) fakeDiscussion(answers ...string) {
+	e.t.Helper()
+	e.fakeClaude("")
+	for i, content := range answers {
+		e.write(filepath.Join(e.home, "answer."+strconv.Itoa(i+1)), content)
+	}
+	e.write(filepath.Join(e.home, "bin", "claude"), "#!/bin/bash\ncd '"+e.home+"'\nn=$(( $(cat count 2>/dev/null || echo 0) + 1 ))\n"+
+		"echo $n > count\nprintf '%s\\n' \"$@\" > claude.args.$n\ncat answer.$n\n")
+}
+
+func reply(text, script, test string) string {
+	data, _ := json.Marshal(map[string]any{
+		"is_error": false, "total_cost_usd": 0.10,
+		"structured_output": map[string]string{"reply": text, "script": script, "test_command": test, "notes": ""},
+	})
+	return string(data)
+}
+
+func TestScriptDiscussion(t *testing.T) {
+	e := scriptEnv(t)
+	e.fakeDiscussion(
+		answer("echo un", "make test"),
+		reply("parce que", "echo un", "make test"),
+		reply("c'est fait", "echo deux", "make check"),
+	)
+	e.ui.answers = []string{"discuss", "discuss", "discuss", "accept"}
+	e.ui.messages = []string{"pourquoi ?", "", "mets deux"}
+	e.mustRun("script", "un")
+	out := e.out.String()
+	for _, want := range []string{"Claude : parce que", "n'a pas changé", "Claude : c'est fait", "-echo un\n+echo deux", "make check", "0.32"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if got := e.read(e.paths.Script("un")); got != "echo deux\n" {
+		t.Errorf("script = %q", got)
+	}
+	if p, _ := e.config().Project("un"); p.Test != "make check" {
+		t.Errorf("test = %q", p.Test)
+	}
+	last := e.read(filepath.Join(e.home, "claude.args.3"))
+	for _, want := range []string{"pourquoi ?", "parce que", "mets deux", "--restricted", "Read,Glob,Grep", "--no-session-persistence"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("missing %q in the arguments", want)
+		}
+	}
+}
+
+func TestScriptDiscussionFailureKeepsDraft(t *testing.T) {
+	for name, bad := range map[string]string{
+		"syntax": reply("voilà", "if then", "x"), "no reply": answer("echo deux", "x"), "not json": "oups",
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := scriptEnv(t)
+			e.fakeDiscussion(answer("echo un", "make test"), bad)
+			e.ui.answers = []string{"discuss", "accept"}
+			e.ui.messages = []string{"change"}
+			e.mustRun("script", "un")
+			if got := e.read(e.paths.Script("un")); got != "echo un\n" {
+				t.Errorf("script = %q", got)
+			}
+			if p, _ := e.config().Project("un"); p.Test != "make test" {
+				t.Errorf("test = %q", p.Test)
+			}
+		})
 	}
 }
