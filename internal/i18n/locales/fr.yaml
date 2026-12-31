@@ -161,6 +161,7 @@ remove:
 
 workspace:
   locked: une autre exécution de ravigote traite déjà ce projet
+  foreign_commit: "la branche distante « %s » contient un commit qui ne vient pas de ravigote (%s) : elle n'a pas été touchée"
   submodule: "nettoyage du sous-module « %s » impossible : %w"
   git_used: le script ou les tests ont modifié l'état de Git, ce que le contrat interdit
   no_target: la branche cible « %s » n'existe pas sur le dépôt distant
@@ -225,6 +226,12 @@ pipeline:
   exit_code: code de sortie %d
   new_files: "nouveaux fichiers non commités : %s"
   more_files: "%s et %d de plus"
+  test_required: "aucune commande de test configurée pour « %s » : renseigner « test » dans la configuration (« true » si le projet n'a pas de tests)"
+  pushing: envoi de la branche…
+  pushed: commit %s poussé
+  already_pushed: commit %s déjà en place
+  stale_branch: "la branche distante « %s » contient encore une ancienne mise à jour"
+  mr_failed: "%s, mais la MR n'a pas pu être ouverte : %w"
   no_test: aucune commande de test configurée
 
 run:
@@ -240,3 +247,35 @@ check:
     Rien n'est commité ni poussé. Sans nom ni option, propose une liste à cocher.
   diff: "──── %s ────\n%s"
   available: mise à jour possible
+
+forge:
+  unknown: "la forge « %s » n'est pas décrite dans la configuration"
+  no_token: "la variable d'environnement %s est vide : elle doit contenir le jeton de la forge"
+  status: "refus de la forge (HTTP %d) : %s"
+  no_reason: aucun motif donné
+  unreachable: "forge injoignable : %w"
+  invalid_answer: réponse de la forge illisible
+
+commit:
+  subject: "chore(deps): mise à jour des dépendances"
+
+mr:
+  description: |-
+    Mise à jour des dépendances préparée par Ravigote.
+
+    **Niveau** : %s
+
+    **Fichiers modifiés** :
+
+    %s
+
+    **Commande de test lancée avec succès** : %s
+
+update:
+  use: update [nom...]
+  short: Met à jour les projets, jusqu'à la branche ou la MR
+  long: |-
+    Lance le script et les tests de chaque projet, pousse la branche de travail et
+    ouvre la MR. Sans nom ni option, propose une liste à cocher.
+  flag_until: "dernière `étape` : branch, mr ou merge (par défaut : celle du projet)"
+  merge_unavailable: "[%s] Le merge automatique n'est pas encore disponible : arrêt à la MR."

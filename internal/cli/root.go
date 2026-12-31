@@ -91,7 +91,7 @@ func (a *App) root() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return flagError(err) })
 	root.SetUsageTemplate(usageTemplate())
-	root.AddCommand(a.addCommand(), a.listCommand(), a.removeCommand(), a.scriptCommand(), a.checkCommand())
+	root.AddCommand(a.addCommand(), a.listCommand(), a.removeCommand(), a.scriptCommand(), a.checkCommand(), a.updateCommand())
 	for _, cmd := range append(root.Commands(), root) {
 		cmd.Flags().BoolP("help", "h", false, i18n.T("help.flag"))
 		cmd.Flags().SortFlags = false
